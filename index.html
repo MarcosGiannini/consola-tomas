@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="es-ES">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#18211f">
+    <meta name="description" content="La Consola de Tom: tus juegos retro, en una interfaz accesible y sin distracciones.">
+    <meta name="color-scheme" content="dark">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" href="./icons/icon-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="./icons/icon-192.png">
+    <link rel="stylesheet" href="./styles.css">
+    <title>La Consola de Tom</title>
+    <script src="./db.js" defer></script>
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
+
+    <header class="site-header">
+      <a class="brand" href="./" aria-label="La Consola de Tom, inicio">
+        <span class="brand__mark" aria-hidden="true">
+          <span></span><span></span>
+        </span>
+        <span>
+          <span class="brand__eyebrow">Tu rincón retro</span>
+          <strong>La Consola de Tom</strong>
+        </span>
+      </a>
+
+      <div class="header-actions">
+        <span class="gamepad-badge" data-gamepad-badge aria-live="polite">
+          <span class="gamepad-badge__dot" aria-hidden="true"></span>
+          <span data-gamepad-text>Sin mando</span>
+        </span>
+        <button
+          class="adult-lock"
+          id="adult-lock"
+          type="button"
+          aria-label="Mantén pulsado tres segundos para abrir el Modo Adulto"
+          aria-describedby="adult-lock-help"
+          style="--hold-progress: 0deg"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22">
+            <path d="M7 10V7a5 5 0 0 1 10 0v3M6 10h12a2 2 0 0 1 2 2v8H4v-8a2 2 0 0 1 2-2Z"/>
+          </svg>
+          <span>Modo Adulto</span>
+        </button>
+        <span class="sr-only" id="adult-lock-help">Mantén pulsado durante tres segundos con el dedo, ratón o teclado.</span>
+      </div>
+    </header>
+
+    <main id="contenido-principal" class="main-shell">
+      <section class="games-section" aria-labelledby="games-title">
+        <div class="section-heading">
+          <div>
+            <p class="overline">A jugar sin complicaciones</p>
+            <h1 id="games-title">Mis Juegos</h1>
+            <p>Elige una tarjeta para empezar.</p>
+          </div>
+          <span class="game-count" id="game-count" aria-live="polite">0 juegos</span>
+        </div>
+
+        <div class="games-grid" id="games-grid" role="list" aria-label="Juegos disponibles"></div>
+
+        <div class="empty-state" id="empty-state">
+          <div class="empty-state__console" aria-hidden="true">
+            <span class="empty-state__screen"></span>
+            <span class="empty-state__plus">+</span>
+            <span class="empty-state__button"></span>
+          </div>
+          <h2>Aquí aparecerán tus juegos</h2>
+          <p>Abre el Modo Adulto, manteniendo pulsado el candado durante 3 segundos, para añadir tus ROMs.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>Hecha para jugar a tu ritmo.</span>
+      <span>Las ROMs permanecen solo en este dispositivo.</span>
+    </footer>
+
+    <section class="play-view" id="play-view" aria-label="Juego en curso" hidden>
+      <div class="game-toolbar" id="game-toolbar">
+        <div class="game-toolbar__row">
+          <button class="toolbar-toggle" id="toolbar-toggle" type="button" aria-expanded="true" aria-controls="toolbar-actions">
+            <span aria-hidden="true">⌃</span>
+            <span class="sr-only">Ocultar controles</span>
+          </button>
+          <div class="now-playing">
+            <span class="now-playing__label">Jugando a</span>
+            <strong id="now-playing-title">Cargando…</strong>
+          </div>
+          <span class="gamepad-badge gamepad-badge--compact" data-gamepad-badge aria-live="polite">
+            <span class="gamepad-badge__dot" aria-hidden="true"></span>
+            <span data-gamepad-text>Sin mando</span>
+          </span>
+          <div class="toolbar-actions" id="toolbar-actions">
+            <button class="toolbar-button" id="save-state" type="button" disabled>
+              <span aria-hidden="true">▣</span> Guardar
+            </button>
+            <button class="toolbar-button" id="load-state" type="button" disabled>
+              <span aria-hidden="true">↥</span> Cargar
+            </button>
+            <button class="toolbar-button toolbar-button--exit" id="exit-game" type="button">
+              <span aria-hidden="true">←</span> Salir a Juegos
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="game-loading" id="game-loading" role="status">
+        <span class="loading-orbit" aria-hidden="true"></span>
+        <span>Preparando el juego…</span>
+      </div>
+      <iframe
+        class="game-frame"
+        id="game-frame"
+        title="Pantalla del juego"
+        allow="autoplay; fullscreen; gamepad"
+        referrerpolicy="no-referrer"
+      ></iframe>
+    </section>
+
+    <dialog class="adult-dialog" id="adult-dialog" aria-labelledby="adult-title">
+      <div class="dialog-header">
+        <div>
+          <p class="overline">Zona protegida</p>
+          <h2 id="adult-title">Modo Adulto</h2>
+          <p>Añade y organiza los juegos de este dispositivo.</p>
+        </div>
+        <button class="icon-button" id="close-adult" type="button" aria-label="Cerrar el Modo Adulto">×</button>
+      </div>
+
+      <form class="game-form" id="game-form">
+        <input id="editing-game-id" type="hidden">
+        <h3 id="form-title">Añadir un juego</h3>
+
+        <label class="field">
+          <span>Archivo ROM</span>
+          <input id="rom-file" name="rom" type="file" accept=".nes,.sfc,.smc,.gba,.gb,.gbc" required>
+          <small id="rom-help">Formatos: NES, SFC, SMC, GBA, GB y GBC.</small>
+        </label>
+
+        <label class="field">
+          <span>Título personalizado</span>
+          <input id="game-title" name="title" type="text" maxlength="80" autocomplete="off" required>
+        </label>
+
+        <div class="form-row">
+          <label class="field">
+            <span>Color de tarjeta</span>
+            <input id="game-color" name="color" type="color" value="#4e7c73">
+          </label>
+
+          <label class="field">
+            <span>Portada opcional</span>
+            <input id="cover-file" name="cover" type="file" accept="image/*">
+            <small id="cover-help">Puedes usar una imagen JPG, PNG, WebP o GIF de hasta 5 MB.</small>
+          </label>
+        </div>
+
+        <label class="checkbox-field" id="remove-cover-row" hidden>
+          <input id="remove-cover" type="checkbox">
+          <span>Quitar la portada actual</span>
+        </label>
+
+        <p class="form-notice" id="compatibility-notice" aria-live="polite"></p>
+
+        <div class="form-actions">
+          <button class="button button--secondary" id="cancel-edit" type="reset">Limpiar</button>
+          <button class="button button--primary" id="save-game" type="submit">Añadir a Mis Juegos</button>
+        </div>
+      </form>
+
+      <section class="manage-section" aria-labelledby="manage-title">
+        <div class="manage-heading">
+          <h3 id="manage-title">Juegos guardados</h3>
+          <span id="manage-count">0 juegos</span>
+        </div>
+        <div class="manage-list" id="manage-list"></div>
+        <p class="manage-empty" id="manage-empty">Todavía no has añadido ningún juego.</p>
+      </section>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+    <div class="sr-only" id="urgent-status" role="alert" aria-live="assertive"></div>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+{
+  "id": "./",
+  "name": "La Consola de Tom",
+  "short_name": "Consola de Tom",
+  "description": "Una consola retro accesible para jugar a tus ROMs en este dispositivo.",
+  "lang": "es-ES",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#121817",
+  "theme_color": "#18211f",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
