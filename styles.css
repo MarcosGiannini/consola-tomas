@@ -321,6 +321,21 @@ h1 {
   box-shadow: 0 22px 48px rgb(0 0 0 / 34%);
 }
 
+.game-card.is-selected {
+  outline: 4px solid var(--accent-strong);
+  outline-offset: 5px;
+  box-shadow:
+    0 0 0 9px rgb(115 214 186 / 18%),
+    0 24px 54px rgb(0 0 0 / 42%);
+  transform: translateY(-4px);
+}
+
+.game-card.is-selected .game-card__play {
+  box-shadow:
+    0 0 0 4px rgb(16 32 27 / 32%),
+    0 5px 16px rgb(0 0 0 / 30%);
+}
+
 .game-card__button {
   display: flex;
   flex-direction: column;
@@ -458,6 +473,7 @@ h1 {
 
 .site-footer {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 20px;
   min-height: 72px;
@@ -465,6 +481,17 @@ h1 {
   color: var(--muted);
   border-top: 1px solid rgb(189 201 196 / 14%);
   font-size: 0.85rem;
+}
+
+.app-version {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  color: var(--accent-strong);
+  border: 1px solid rgb(115 214 186 / 32%);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
 .play-view {

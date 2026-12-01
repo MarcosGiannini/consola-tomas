@@ -12,7 +12,7 @@ PWA estática y sin backend para guardar ROMs de juegos retro en el dispositivo 
 
 ## Añadir juegos
 
-1. En la pantalla **Mis Juegos**, mantén pulsado el botón con candado **Modo Adulto** durante 3 segundos. También puede hacerse manteniendo pulsadas la tecla `Intro` o la barra espaciadora.
+1. En la pantalla **Mis Juegos**, mantén pulsado el botón con candado **Modo Adulto** durante 3 segundos con el dedo o el ratón. Esta protección no se puede abrir con el mando.
 2. Elige una ROM, escribe el título, selecciona un color y, si quieres, añade una imagen de portada.
 3. Pulsa **Añadir a Mis Juegos**.
 4. Desde la lista de juegos del Modo Adulto puedes editar los metadatos o borrar un juego. Los borrados siempre piden confirmación.

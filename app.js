@@ -13,6 +13,10 @@
   const ADULT_HOLD_MS = 3000;
   const MAX_COVER_BYTES = 5 * 1024 * 1024;
   const EJS_DATA_PATH = "https://cdn.emulatorjs.org/stable/data/";
+  const GAMEPAD_DEADZONE = 0.25;
+  const GAMEPAD_INITIAL_REPEAT_MS = 360;
+  const GAMEPAD_REPEAT_MS = 170;
+  const GAMEPAD_DIRECTION_DEBOUNCE_MS = 100;
   const backgroundRegions = [
     document.querySelector(".site-header"),
     document.querySelector(".main-shell"),
@@ -65,6 +69,13 @@
   let leavingGame = false;
   let toastTimer = null;
   let loadingTimer = null;
+  let selectedGameIndex = 0;
+  let homeGamepadFrame = null;
+  let homeGamepadDirection = "";
+  let homeGamepadDirectionStartedAt = 0;
+  let homeGamepadLastMoveAt = 0;
+  let homeGamepadActionPressed = false;
+  let gameLaunchId = 0;
 
   function createId() {
     return globalThis.crypto?.randomUUID?.() ||
@@ -161,9 +172,41 @@
       elements.grid.append(item);
     }
 
+    selectedGameIndex = Math.min(selectedGameIndex, Math.max(0, games.length - 1));
+    updateSelectedGameCard();
     const countText = pluralizeGames(games.length);
     elements.gameCount.textContent = countText;
     elements.emptyState.hidden = games.length > 0;
+  }
+
+  function updateSelectedGameCard() {
+    const cards = [...elements.grid.querySelectorAll(".game-card")];
+    if (!cards.length) {
+      selectedGameIndex = -1;
+      return;
+    }
+    selectedGameIndex = Math.max(0, Math.min(selectedGameIndex, cards.length - 1));
+    cards.forEach((card, index) => {
+      const selected = index === selectedGameIndex;
+      card.classList.toggle("is-selected", selected);
+      const button = card.querySelector(".game-card__button");
+      if (selected) {
+        button.setAttribute("aria-current", "true");
+      } else {
+        button.removeAttribute("aria-current");
+      }
+    });
+  }
+
+  function selectGameCard(index, focus = false) {
+    if (!games.length) return;
+    selectedGameIndex = Math.max(0, Math.min(index, games.length - 1));
+    updateSelectedGameCard();
+    if (focus) {
+      const button = elements.grid.querySelectorAll(".game-card__button")[selectedGameIndex];
+      button?.focus({ preventScroll: true });
+      button?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   }
 
   function renderManageList() {
@@ -373,9 +416,7 @@
   }
 
   function startAdultHold(event) {
-    if (elements.adultDialog.open || event.type === "keydown" && event.repeat) return;
-    if (event.type === "keydown" && !["Enter", " "].includes(event.key)) return;
-    if (event.type === "pointerdown" && event.button !== 0) return;
+    if (elements.adultDialog.open || event.button !== 0) return;
     event.preventDefault();
     holdCompleted = false;
     holdStartedAt = performance.now();
@@ -414,6 +455,106 @@
 <body>
   <div id="game" aria-label="Pantalla del juego"></div>
   <script>
+    (function () {
+      "use strict";
+
+      const audioContexts = [];
+      const blobUrls = new Set();
+      const timeouts = new Set();
+      const intervals = new Set();
+      const animationFrames = new Set();
+      const nativeSetTimeout = window.setTimeout.bind(window);
+      const nativeClearTimeout = window.clearTimeout.bind(window);
+      const nativeSetInterval = window.setInterval.bind(window);
+      const nativeClearInterval = window.clearInterval.bind(window);
+      const nativeRequestAnimationFrame = window.requestAnimationFrame.bind(window);
+      const nativeCancelAnimationFrame = window.cancelAnimationFrame.bind(window);
+      const nativeCreateObjectURL = URL.createObjectURL.bind(URL);
+      const nativeRevokeObjectURL = URL.revokeObjectURL.bind(URL);
+
+      window.__ejsAudioContexts = audioContexts;
+      window.__ejsBlobUrls = blobUrls;
+
+      for (const name of ["AudioContext", "webkitAudioContext"]) {
+        const NativeAudioContext = window[name];
+        if (!NativeAudioContext) continue;
+        window[name] = new Proxy(NativeAudioContext, {
+          construct(target, args) {
+            const context = Reflect.construct(target, args, target);
+            audioContexts.push(context);
+            return context;
+          }
+        });
+      }
+
+      window.setTimeout = function (callback, delay, ...args) {
+        if (typeof callback !== "function") {
+          const timer = nativeSetTimeout(callback, delay, ...args);
+          timeouts.add(timer);
+          return timer;
+        }
+        let timer;
+        timer = nativeSetTimeout((...callbackArgs) => {
+          timeouts.delete(timer);
+          callback(...callbackArgs);
+        }, delay, ...args);
+        timeouts.add(timer);
+        return timer;
+      };
+      window.clearTimeout = function (timer) {
+        timeouts.delete(timer);
+        nativeClearTimeout(timer);
+      };
+      window.setInterval = function (callback, delay, ...args) {
+        const timer = nativeSetInterval(callback, delay, ...args);
+        intervals.add(timer);
+        return timer;
+      };
+      window.clearInterval = function (timer) {
+        intervals.delete(timer);
+        nativeClearInterval(timer);
+      };
+      window.requestAnimationFrame = function (callback) {
+        let frame;
+        frame = nativeRequestAnimationFrame((timestamp) => {
+          animationFrames.delete(frame);
+          callback(timestamp);
+        });
+        animationFrames.add(frame);
+        return frame;
+      };
+      window.cancelAnimationFrame = function (frame) {
+        animationFrames.delete(frame);
+        nativeCancelAnimationFrame(frame);
+      };
+      URL.createObjectURL = function (blob) {
+        const blobUrl = nativeCreateObjectURL(blob);
+        blobUrls.add(blobUrl);
+        return blobUrl;
+      };
+      URL.revokeObjectURL = function (blobUrl) {
+        blobUrls.delete(blobUrl);
+        nativeRevokeObjectURL(blobUrl);
+      };
+      window.__ejsDestroyRuntime = function () {
+        for (const timer of timeouts) nativeClearTimeout(timer);
+        for (const timer of intervals) nativeClearInterval(timer);
+        for (const frame of animationFrames) nativeCancelAnimationFrame(frame);
+        for (const blobUrl of blobUrls) nativeRevokeObjectURL(blobUrl);
+        timeouts.clear();
+        intervals.clear();
+        animationFrames.clear();
+        blobUrls.clear();
+      };
+      window.__tomFocusEmulator = function () {
+        window.focus();
+        const canvas = document.querySelector("canvas");
+        if (!canvas) return;
+        canvas.tabIndex = 0;
+        canvas.focus({ preventScroll: true });
+      };
+    }());
+
     window.EJS_player = "#game";
     window.EJS_core = ${json(game.core)};
     window.EJS_gameName = ${json(game.title)};
@@ -427,7 +568,33 @@
       "save-state-location": "browser",
       "save-state-slot": "1"
     };
+    window.EJS_defaultControls = {
+      0: {
+        0: { value: "x", value2: "BUTTON_2" },
+        1: { value: "s", value2: "BUTTON_4" },
+        2: { value: "v", value2: "SELECT" },
+        3: { value: "enter", value2: "START" },
+        4: { value: "up arrow", value2: "DPAD_UP" },
+        5: { value: "down arrow", value2: "DPAD_DOWN" },
+        6: { value: "left arrow", value2: "DPAD_LEFT" },
+        7: { value: "right arrow", value2: "DPAD_RIGHT" },
+        8: { value: "z", value2: "BUTTON_1" },
+        9: { value: "a", value2: "BUTTON_3" },
+        10: { value: "q", value2: "LEFT_TOP_SHOULDER" },
+        11: { value: "e", value2: "RIGHT_TOP_SHOULDER" },
+        12: { value: "tab", value2: "LEFT_BOTTOM_SHOULDER" },
+        13: { value: "r", value2: "RIGHT_BOTTOM_SHOULDER" },
+        14: { value: "", value2: "LEFT_STICK" },
+        15: { value: "", value2: "RIGHT_STICK" },
+        16: { value: "h", value2: "LEFT_STICK_X:+1" },
+        17: { value: "f", value2: "LEFT_STICK_X:-1" },
+        18: { value: "g", value2: "LEFT_STICK_Y:+1" },
+        19: { value: "t", value2: "LEFT_STICK_Y:-1" }
+      }
+    };
     window.EJS_onGameStart = function () {
+      window.__tomFocusEmulator();
+      window.setTimeout(window.__tomFocusEmulator, 0);
       parent.postMessage({ type: "tom-emulator-ready" }, "*");
     };
     window.EJS_onExit = function () {
@@ -452,6 +619,7 @@
   }
 
   function enterPlayView() {
+    stopHomeGamepadLoop();
     for (const region of backgroundRegions) {
       region.inert = true;
       region.setAttribute("aria-hidden", "true");
@@ -485,9 +653,11 @@
   }
 
   async function launchGame(gameId) {
+    const launchId = ++gameLaunchId;
     enterPlayView();
     try {
       const game = await TomDB.getGame(gameId);
+      if (launchId !== gameLaunchId || elements.playView.hidden) return;
       if (!game?.rom) throw new Error("No se pudo recuperar la ROM de este juego.");
       currentGame = game;
       elements.nowPlayingTitle.textContent = game.title;
@@ -495,6 +665,7 @@
       if (romObjectUrl) URL.revokeObjectURL(romObjectUrl);
       romObjectUrl = URL.createObjectURL(game.rom);
       elements.gameFrame.srcdoc = emulatorDocument(game, romObjectUrl);
+      focusGameFrame();
       window.clearTimeout(loadingTimer);
       loadingTimer = window.setTimeout(() => {
         if (!gameReady) {
@@ -503,6 +674,7 @@
         }
       }, 30000);
     } catch (error) {
+      if (launchId !== gameLaunchId) return;
       notify(error.message || "No se pudo iniciar el juego.", true);
       leaveGame();
     }
@@ -542,16 +714,86 @@
     }
   }
 
-  function leaveGame() {
-    leavingGame = true;
-    gameReady = false;
-    currentGame = null;
-    window.clearTimeout(loadingTimer);
-    elements.gameFrame.src = "about:blank";
+  function pauseAndDestroyEmulatorFrame() {
+    const frame = elements.gameFrame;
+    let frameWindow = null;
+
+    try {
+      frameWindow = frame.contentWindow;
+    } catch (error) {
+      console.warn("No se pudo acceder a la ventana del emulador antes de retirarla:", error);
+    }
+
+    if (frameWindow) {
+      if (typeof frameWindow.EJS_emulator?.pause === "function") {
+        try {
+          frameWindow.EJS_emulator.pause();
+        } catch (error) {
+          console.warn("No se pudo pausar el núcleo del emulador:", error);
+        }
+      }
+      if (typeof frameWindow.Module?.pauseMainLoop === "function") {
+        try {
+          frameWindow.Module.pauseMainLoop();
+        } catch (error) {
+          console.warn("No se pudo pausar el bucle principal del emulador:", error);
+        }
+      }
+      for (const context of frameWindow.__ejsAudioContexts || []) {
+        try {
+          const suspended = context.suspend?.();
+          suspended?.catch?.(() => {});
+        } catch (error) {
+          console.warn("No se pudo suspender un AudioContext del emulador:", error);
+        }
+        try {
+          const closed = context.close?.();
+          closed?.catch?.(() => {});
+        } catch (error) {
+          console.warn("No se pudo cerrar un AudioContext del emulador:", error);
+        }
+      }
+      try {
+        for (const media of frameWindow.document?.querySelectorAll("audio, video") || []) {
+          media.muted = true;
+          media.pause();
+        }
+      } catch (error) {
+        console.warn("No se pudo silenciar el contenido multimedia del emulador:", error);
+      }
+      try {
+        frameWindow.__ejsDestroyRuntime?.();
+      } catch (error) {
+        console.warn("No se pudieron limpiar todos los temporizadores del emulador:", error);
+      }
+    }
+
     if (romObjectUrl) {
       URL.revokeObjectURL(romObjectUrl);
       romObjectUrl = null;
     }
+    frame.removeAttribute("srcdoc");
+    frame.removeAttribute("src");
+
+    const replacement = document.createElement("iframe");
+    replacement.className = "game-frame";
+    replacement.id = "game-frame";
+    replacement.title = "Pantalla del juego";
+    replacement.setAttribute("allow", "gamepad; autoplay; fullscreen");
+    replacement.setAttribute("referrerpolicy", "no-referrer");
+    replacement.tabIndex = 0;
+    frame.replaceWith(replacement);
+    elements.gameFrame = replacement;
+    bindGameFrameFocus();
+  }
+
+  function leaveGame() {
+    gameLaunchId += 1;
+    leavingGame = true;
+    gameReady = false;
+    currentGame = null;
+    window.clearTimeout(loadingTimer);
+    pauseAndDestroyEmulatorFrame();
     elements.playView.hidden = true;
     for (const region of backgroundRegions) {
       region.inert = false;
@@ -567,6 +809,35 @@
     window.setTimeout(() => {
       leavingGame = false;
     }, 100);
+    homeGamepadDirection = "";
+    homeGamepadLastMoveAt = performance.now();
+    homeGamepadActionPressed = readHomeGamepadInput().actionPressed;
+    startHomeGamepadLoop();
+  }
+
+  function focusGameFrame() {
+    if (elements.playView.hidden) return;
+    const frame = elements.gameFrame;
+    try {
+      frame.contentWindow?.focus();
+      frame.focus();
+      const canvas = frame.contentWindow?.document?.querySelector("canvas");
+      if (canvas) {
+        canvas.tabIndex = 0;
+        canvas.focus({ preventScroll: true });
+      }
+      frame.contentWindow?.__tomFocusEmulator?.();
+    } catch (error) {
+      console.warn("No se pudo dar foco al emulador todavía:", error);
+    }
+  }
+
+  function bindGameFrameFocus() {
+    elements.gameFrame.addEventListener("load", () => {
+      if (!elements.playView.hidden) {
+        window.requestAnimationFrame(focusGameFrame);
+      }
+    });
   }
 
   function handleEmulatorMessage(event) {
@@ -578,6 +849,7 @@
       elements.gameLoading.classList.remove("is-error");
       elements.saveState.disabled = false;
       elements.loadState.disabled = false;
+      focusGameFrame();
       notify("Juego listo. Puedes jugar con la pantalla táctil o un mando.");
     }
     if (event.data?.type === "tom-emulator-error") {
@@ -608,12 +880,115 @@
     });
   }
 
+  function readHomeGamepadInput() {
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+    let horizontal = 0;
+    let vertical = 0;
+    let dpadLeft = false;
+    let dpadRight = false;
+    let dpadUp = false;
+    let dpadDown = false;
+    let actionPressed = false;
+
+    for (const pad of pads) {
+      if (!pad) continue;
+      const axisX = Math.abs(pad.axes?.[0] || 0) > GAMEPAD_DEADZONE ? pad.axes[0] : 0;
+      const axisY = Math.abs(pad.axes?.[1] || 0) > GAMEPAD_DEADZONE ? pad.axes[1] : 0;
+      if (Math.abs(axisX) > Math.abs(horizontal)) horizontal = axisX;
+      if (Math.abs(axisY) > Math.abs(vertical)) vertical = axisY;
+      dpadLeft ||= Boolean(pad.buttons?.[14]?.pressed);
+      dpadRight ||= Boolean(pad.buttons?.[15]?.pressed);
+      dpadUp ||= Boolean(pad.buttons?.[12]?.pressed);
+      dpadDown ||= Boolean(pad.buttons?.[13]?.pressed);
+      actionPressed ||= Boolean(pad.buttons?.[0]?.pressed);
+    }
+
+    if (dpadLeft) horizontal = -1;
+    if (dpadRight) horizontal = 1;
+    if (dpadUp) vertical = -1;
+    if (dpadDown) vertical = 1;
+
+    let direction = "";
+    if (Math.abs(horizontal) >= Math.abs(vertical) && Math.abs(horizontal) > 0) {
+      direction = horizontal < 0 ? "left" : "right";
+    } else if (Math.abs(vertical) > 0) {
+      direction = vertical < 0 ? "up" : "down";
+    }
+    return { direction, actionPressed };
+  }
+
+  function gameGridColumnCount() {
+    const cards = [...elements.grid.querySelectorAll(".game-card")];
+    if (cards.length < 2) return 1;
+    const firstTop = cards[0].offsetTop;
+    const firstRow = cards.filter((card) => card.offsetTop === firstTop);
+    return Math.max(1, firstRow.length);
+  }
+
+  function moveGamepadSelection(direction) {
+    const columns = gameGridColumnCount();
+    const offsets = {
+      left: -1,
+      right: 1,
+      up: -columns,
+      down: columns
+    };
+    selectGameCard(selectedGameIndex + offsets[direction], true);
+  }
+
+  function pollHomeGamepads(timestamp) {
+    homeGamepadFrame = null;
+    if (!elements.playView.hidden) return;
+
+    if (!elements.adultDialog.open && games.length) {
+      const input = readHomeGamepadInput();
+      if (input.direction !== homeGamepadDirection) {
+        homeGamepadDirection = input.direction;
+        homeGamepadDirectionStartedAt = timestamp;
+        if (input.direction &&
+          timestamp - homeGamepadLastMoveAt >= GAMEPAD_DIRECTION_DEBOUNCE_MS) {
+          moveGamepadSelection(input.direction);
+          homeGamepadLastMoveAt = timestamp;
+        }
+      } else if (
+        input.direction &&
+        timestamp - homeGamepadDirectionStartedAt >= GAMEPAD_INITIAL_REPEAT_MS &&
+        timestamp - homeGamepadLastMoveAt >= GAMEPAD_REPEAT_MS
+      ) {
+        moveGamepadSelection(input.direction);
+        homeGamepadLastMoveAt = timestamp;
+      }
+
+      if (input.actionPressed && !homeGamepadActionPressed) {
+        const game = games[selectedGameIndex];
+        if (game) launchGame(game.id);
+      }
+      homeGamepadActionPressed = input.actionPressed;
+    } else {
+      homeGamepadDirection = "";
+      homeGamepadActionPressed = readHomeGamepadInput().actionPressed;
+    }
+
+    startHomeGamepadLoop();
+  }
+
+  function startHomeGamepadLoop() {
+    if (homeGamepadFrame === null && elements.playView.hidden) {
+      homeGamepadFrame = window.requestAnimationFrame(pollHomeGamepads);
+    }
+  }
+
+  function stopHomeGamepadLoop() {
+    if (homeGamepadFrame !== null) {
+      window.cancelAnimationFrame(homeGamepadFrame);
+      homeGamepadFrame = null;
+    }
+  }
+
   elements.adultLock.addEventListener("pointerdown", startAdultHold);
   elements.adultLock.addEventListener("pointerup", () => cancelAdultHold());
   elements.adultLock.addEventListener("pointercancel", () => cancelAdultHold());
   elements.adultLock.addEventListener("pointerleave", () => cancelAdultHold());
-  elements.adultLock.addEventListener("keydown", startAdultHold);
-  elements.adultLock.addEventListener("keyup", () => cancelAdultHold());
   elements.adultLock.addEventListener("click", (event) => event.preventDefault());
   elements.adultLock.addEventListener("contextmenu", (event) => event.preventDefault());
   elements.closeAdult.addEventListener("click", () => elements.adultDialog.close());
@@ -650,7 +1025,18 @@
   });
   elements.grid.addEventListener("click", (event) => {
     const button = event.target.closest("[data-game-id]");
-    if (button) launchGame(button.dataset.gameId);
+    if (button) {
+      selectedGameIndex = games.findIndex((game) => game.id === button.dataset.gameId);
+      updateSelectedGameCard();
+      launchGame(button.dataset.gameId);
+    }
+  });
+  elements.grid.addEventListener("focusin", (event) => {
+    const button = event.target.closest("[data-game-id]");
+    if (button) {
+      selectedGameIndex = games.findIndex((game) => game.id === button.dataset.gameId);
+      updateSelectedGameCard();
+    }
   });
   elements.manageList.addEventListener("click", (event) => {
     const edit = event.target.closest("[data-edit-game]");
@@ -669,9 +1055,11 @@
     if (!document.fullscreenElement && currentGame && !leavingGame) leaveGame();
   });
   window.addEventListener("beforeunload", () => {
+    pauseAndDestroyEmulatorFrame();
     if (romObjectUrl) URL.revokeObjectURL(romObjectUrl);
     revokeCoverUrls();
   });
+  bindGameFrameFocus();
 
   async function start() {
     try {
@@ -682,6 +1070,7 @@
     }
     updateGamepadStatus();
     window.setInterval(updateGamepadStatus, 1500);
+    startHomeGamepadLoop();
 
     if ("serviceWorker" in navigator && window.isSecureContext) {
       navigator.serviceWorker.register("./sw.js").catch((error) => {
