@@ -17,6 +17,7 @@
   const GAMEPAD_INITIAL_REPEAT_MS = 360;
   const GAMEPAD_REPEAT_MS = 170;
   const GAMEPAD_DIRECTION_DEBOUNCE_MS = 100;
+  const GAMEPAD_EXIT_HOLD_MS = 1000;
   const backgroundRegions = [
     document.querySelector(".site-header"),
     document.querySelector(".main-shell"),
@@ -75,6 +76,8 @@
   let homeGamepadDirectionStartedAt = 0;
   let homeGamepadLastMoveAt = 0;
   let homeGamepadActionPressed = false;
+  let gamepadExitHoldStartedAt = 0;
+  let gamepadReadFailed = false;
   let gameLaunchId = 0;
 
   function createId() {
@@ -561,6 +564,7 @@
     window.EJS_gameID = ${json(gameNumericId(game.id))};
     window.EJS_gameUrl = ${json(url)};
     window.EJS_pathtodata = ${json(EJS_DATA_PATH)};
+    window.EJS_language = "en";
     window.EJS_color = "#73d6ba";
     window.EJS_startOnLoaded = true;
     window.EJS_fullscreenOnLoaded = false;
@@ -570,16 +574,16 @@
     };
     window.EJS_defaultControls = {
       0: {
-        0: { value: "x", value2: "BUTTON_1" },
-        1: { value: "s", value2: "BUTTON_3" },
+        0: { value: "x", value2: "BUTTON_2" },
+        1: { value: "s", value2: "BUTTON_4" },
         2: { value: "v", value2: "SELECT" },
         3: { value: "enter", value2: "START" },
         4: { value: "up arrow", value2: "DPAD_UP" },
         5: { value: "down arrow", value2: "DPAD_DOWN" },
         6: { value: "left arrow", value2: "DPAD_LEFT" },
         7: { value: "right arrow", value2: "DPAD_RIGHT" },
-        8: { value: "z", value2: "BUTTON_0" },
-        9: { value: "a", value2: "BUTTON_2" },
+        8: { value: "z", value2: "BUTTON_1" },
+        9: { value: "a", value2: "BUTTON_3" },
         10: { value: "q", value2: "LEFT_TOP_SHOULDER" },
         11: { value: "e", value2: "RIGHT_TOP_SHOULDER" },
         12: { value: "tab", value2: "LEFT_BOTTOM_SHOULDER" },
@@ -589,22 +593,23 @@
         16: { value: "h", value2: "LEFT_STICK_X:+1" },
         17: { value: "f", value2: "LEFT_STICK_X:-1" },
         18: { value: "g", value2: "LEFT_STICK_Y:+1" },
-        19: { value: "t", value2: "LEFT_STICK_Y:-1" }
-      }
+        19: { value: "t", value2: "LEFT_STICK_Y:-1" },
+        20: { value: "l", value2: "RIGHT_STICK_X:+1" },
+        21: { value: "j", value2: "RIGHT_STICK_X:-1" },
+        22: { value: "k", value2: "RIGHT_STICK_Y:+1" },
+        23: { value: "i", value2: "RIGHT_STICK_Y:-1" },
+        24: { value: "1" },
+        25: { value: "2" },
+        26: { value: "3" },
+        27: {},
+        28: {},
+        29: {}
+      },
+      1: {},
+      2: {},
+      3: {}
     };
-    window.EJS_STANDARD_GAMEPAD_BUTTONS = Object.freeze({
-      BUTTON_0: 0,
-      BUTTON_1: 1,
-      BUTTON_2: 2,
-      BUTTON_3: 3
-    });
     window.EJS_onGameStart = function () {
-      const buttonLabels = window.EJS_emulator?.gamepad?.buttonLabels;
-      if (buttonLabels) {
-        for (const [label, index] of Object.entries(window.EJS_STANDARD_GAMEPAD_BUTTONS)) {
-          buttonLabels[index] = label;
-        }
-      }
       window.__tomFocusEmulator();
       window.setTimeout(window.__tomFocusEmulator, 0);
       parent.postMessage({ type: "tom-emulator-ready" }, "*");
@@ -631,7 +636,6 @@
   }
 
   function enterPlayView() {
-    stopHomeGamepadLoop();
     for (const region of backgroundRegions) {
       region.inert = true;
       region.setAttribute("aria-hidden", "true");
@@ -882,7 +886,7 @@
   }
 
   function updateGamepadStatus() {
-    const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+    const pads = readGamepads();
     const connected = pads.some((pad) => pad?.connected);
     document.querySelectorAll("[data-gamepad-badge]").forEach((badge) => {
       badge.classList.toggle("is-connected", connected);
@@ -892,8 +896,21 @@
     });
   }
 
+  function readGamepads() {
+    if (typeof navigator.getGamepads !== "function") return [];
+    try {
+      return Array.from(navigator.getGamepads.call(navigator) || []);
+    } catch (error) {
+      if (!gamepadReadFailed) {
+        console.warn("No se pudo leer el estado del mando:", error);
+        gamepadReadFailed = true;
+      }
+      return [];
+    }
+  }
+
   function readHomeGamepadInput() {
-    const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+    const pads = readGamepads();
     let horizontal = 0;
     let vertical = 0;
     let dpadLeft = false;
@@ -901,6 +918,7 @@
     let dpadUp = false;
     let dpadDown = false;
     let actionPressed = false;
+    let exitPressed = false;
 
     for (const pad of pads) {
       if (!pad) continue;
@@ -913,6 +931,7 @@
       dpadUp ||= Boolean(pad.buttons?.[12]?.pressed);
       dpadDown ||= Boolean(pad.buttons?.[13]?.pressed);
       actionPressed ||= Boolean(pad.buttons?.[0]?.pressed);
+      exitPressed ||= Boolean(pad.buttons?.[8]?.pressed && pad.buttons?.[9]?.pressed);
     }
 
     if (dpadLeft) horizontal = -1;
@@ -926,7 +945,7 @@
     } else if (Math.abs(vertical) > 0) {
       direction = vertical < 0 ? "up" : "down";
     }
-    return { direction, actionPressed };
+    return { direction, actionPressed, exitPressed };
   }
 
   function gameGridColumnCount() {
@@ -954,7 +973,22 @@
 
   function pollHomeGamepads(timestamp) {
     homeGamepadFrame = null;
-    if (!elements.playView.hidden) return;
+    if (!elements.playView.hidden) {
+      const input = readHomeGamepadInput();
+      if (input.exitPressed) {
+        if (gamepadExitHoldStartedAt === 0) {
+          gamepadExitHoldStartedAt = timestamp;
+        } else if (timestamp - gamepadExitHoldStartedAt >= GAMEPAD_EXIT_HOLD_MS) {
+          gamepadExitHoldStartedAt = 0;
+          leaveGame();
+        }
+      } else {
+        gamepadExitHoldStartedAt = 0;
+      }
+      startHomeGamepadLoop();
+      return;
+    }
+    gamepadExitHoldStartedAt = 0;
 
     if (!elements.adultDialog.open && games.length) {
       const input = readHomeGamepadInput();
@@ -989,7 +1023,7 @@
   }
 
   function startHomeGamepadLoop() {
-    if (homeGamepadFrame === null && elements.playView.hidden) {
+    if (homeGamepadFrame === null) {
       homeGamepadFrame = window.requestAnimationFrame(pollHomeGamepads);
     }
   }
