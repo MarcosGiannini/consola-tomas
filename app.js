@@ -622,7 +622,7 @@
     cancelAdultHold();
   });
   elements.form.addEventListener("submit", saveGame);
-  elements.form.addEventListener("reset", () => window.setTimeout(finishFormReset, 0));
+  elements.form.addEventListener("reset", finishFormReset);
   elements.romFile.addEventListener("change", () => {
     const file = elements.romFile.files[0];
     if (!file) {
