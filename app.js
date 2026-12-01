@@ -945,7 +945,11 @@
       up: -columns,
       down: columns
     };
-    selectGameCard(selectedGameIndex + offsets[direction], true);
+    const targetIndex = selectedGameIndex + offsets[direction];
+    if (targetIndex < 0 || targetIndex >= games.length) return;
+    if (direction === "left" && selectedGameIndex % columns === 0) return;
+    if (direction === "right" && selectedGameIndex % columns === columns - 1) return;
+    selectGameCard(targetIndex, true);
   }
 
   function pollHomeGamepads(timestamp) {
