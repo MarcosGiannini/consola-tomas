@@ -570,16 +570,16 @@
     };
     window.EJS_defaultControls = {
       0: {
-        0: { value: "x", value2: "BUTTON_2" },
-        1: { value: "s", value2: "BUTTON_4" },
+        0: { value: "x", value2: "BUTTON_1" },
+        1: { value: "s", value2: "BUTTON_3" },
         2: { value: "v", value2: "SELECT" },
         3: { value: "enter", value2: "START" },
         4: { value: "up arrow", value2: "DPAD_UP" },
         5: { value: "down arrow", value2: "DPAD_DOWN" },
         6: { value: "left arrow", value2: "DPAD_LEFT" },
         7: { value: "right arrow", value2: "DPAD_RIGHT" },
-        8: { value: "z", value2: "BUTTON_1" },
-        9: { value: "a", value2: "BUTTON_3" },
+        8: { value: "z", value2: "BUTTON_0" },
+        9: { value: "a", value2: "BUTTON_2" },
         10: { value: "q", value2: "LEFT_TOP_SHOULDER" },
         11: { value: "e", value2: "RIGHT_TOP_SHOULDER" },
         12: { value: "tab", value2: "LEFT_BOTTOM_SHOULDER" },
@@ -592,7 +592,19 @@
         19: { value: "t", value2: "LEFT_STICK_Y:-1" }
       }
     };
+    window.EJS_STANDARD_GAMEPAD_BUTTONS = Object.freeze({
+      BUTTON_0: 0,
+      BUTTON_1: 1,
+      BUTTON_2: 2,
+      BUTTON_3: 3
+    });
     window.EJS_onGameStart = function () {
+      const buttonLabels = window.EJS_emulator?.gamepad?.buttonLabels;
+      if (buttonLabels) {
+        for (const [label, index] of Object.entries(window.EJS_STANDARD_GAMEPAD_BUTTONS)) {
+          buttonLabels[index] = label;
+        }
+      }
       window.__tomFocusEmulator();
       window.setTimeout(window.__tomFocusEmulator, 0);
       parent.postMessage({ type: "tom-emulator-ready" }, "*");
