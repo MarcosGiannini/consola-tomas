@@ -988,6 +988,7 @@
       startHomeGamepadLoop();
       return;
     }
+    gamepadExitHoldStartedAt = 0;
 
     if (!elements.adultDialog.open && games.length) {
       const input = readHomeGamepadInput();
